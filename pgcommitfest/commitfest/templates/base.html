@@ -4,13 +4,21 @@
  <!DOCTYPE html>
  <html>
   <head>
-   <title>{{title|default:'Commitfest' }}</title>
-   <meta name="description" content="{{description|default:'The PostgreSQL Commitfest app tracks patches and reviews as part of the PostgreSQL development process.'}}" />
-   <meta property="og:title" content="{{title|default:'Commitfest'}}" />
-   <meta property="og:description" content="{{description|default:'The PostgreSQL Commitfest app tracks patches and reviews as part of the PostgreSQL development process.'}}" />
+   {%if is_bugfix_triage_demo%}
+    <title>Unofficial Bugfix Triage Demo — {{title|default:'Commitfest'}}</title>
+    <meta name="description" content="Unofficial demo of proposed Bugfix triage fields using a snapshot of public Commitfest data." />
+    <meta property="og:title" content="Unofficial Bugfix Triage Demo — {{title|default:'Commitfest'}}" />
+    <meta property="og:description" content="Unofficial demo of proposed Bugfix triage fields using a snapshot of public Commitfest data." />
+   {%else%}
+    <title>{{title|default:'Commitfest' }}</title>
+    <meta name="description" content="{{description|default:'The PostgreSQL Commitfest app tracks patches and reviews as part of the PostgreSQL development process.'}}" />
+    <meta property="og:title" content="{{title|default:'Commitfest'}}" />
+    <meta property="og:description" content="{{description|default:'The PostgreSQL Commitfest app tracks patches and reviews as part of the PostgreSQL development process.'}}" />
+   {%endif%}
    <meta property="og:type" content="website" />
-   <meta property="og:site_name" content="PostgreSQL Commitfest" />
+   <meta property="og:site_name" content="{%if is_bugfix_triage_demo%}Unofficial Bugfix Triage Demo{%else%}PostgreSQL Commitfest{%endif%}" />
    <meta property="og:url" content="{{request.build_absolute_uri}}" />
+   {%if is_bugfix_triage_demo%}<meta name="robots" content="noindex, nofollow" />{%endif%}
    <link rel="stylesheet" href="/media/commitfest/css/jquery-ui.css" type="text/css">
    <link rel="stylesheet" href="/media/commitfest/css/bootstrap.css?v=5.3.7" />
    <link rel="stylesheet" href="/media/commitfest/css/bootstrap-icons.css" />
@@ -21,6 +29,16 @@
    {%if rss_alternate%}  <link rel="alternate" type="application/rss+xml" title="{{rss_alternate_title}}" href="{{rss_alternate}}" />{%endif%}
   </head>
   <body>
+  {%if is_bugfix_triage_demo%}
+   <div class="alert alert-warning rounded-0 mb-0 py-4 px-3 text-center border-bottom border-dark border-3" role="alert">
+    <strong class="d-block fs-2">NOT THE OFFICIAL POSTGRESQL COMMITFEST APP</strong>
+    <span class="fs-5">
+     This independent demo showcases proposed Bugfix triage fields using a snapshot of public data.
+     For real patch submissions and reviews, use the
+     <a class="alert-link" href="https://commitfest.postgresql.org/">official Commitfest app</a>.
+    </span>
+   </div>
+  {%endif%}
   <!-- Main Navigation -->
    <nav class="navbar navbar-expand-sm navbar-dark bg-dark mb-3">
     <div class="container-fluid">
