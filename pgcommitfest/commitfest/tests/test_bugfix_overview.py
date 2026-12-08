@@ -49,16 +49,22 @@ def test_bugfix_overview_places_active_patches_and_keeps_unrated_visible(client,
     unrated = add_patch("Unrated Bugfix", commitfests["draft"], bugfix)
     add_patch("Not a Bugfix", commitfests["open"], other)
     add_patch("Closed CF Bugfix", commitfests["recent_previous"], bugfix)
-    add_patch(
+    moved = add_patch(
         "Moved out of the active CF",
         commitfests["open"],
+        bugfix,
+        PatchOnCommitFest.STATUS_MOVED,
+    )
+    add_patch(
+        "Moved out of Draft",
+        commitfests["draft"],
         bugfix,
         PatchOnCommitFest.STATUS_MOVED,
     )
 
     response = client.get("/bugfix-overview/")
     assert response.status_code == 200
-    assert response.context["total"] == 3
+    assert response.context["total"] == 4
     cells = {
         (cell["severity"], cell["likelihood"]): [patch["id"] for patch in cell["patches"]]
         for cell in response.context["cells"]
@@ -66,7 +72,7 @@ def test_bugfix_overview_places_active_patches_and_keeps_unrated_visible(client,
     assert len(cells) == 9
     assert cells["high", "high"] == [reported.pk]
     assert cells["medium", "low"] == [unreported.pk]
-    assert [patch["id"] for patch in response.context["unrated"]] == [unrated.pk]
+    assert [patch["id"] for patch in response.context["unrated"]] == [moved.pk, unrated.pk]
     assert response.context["marker_details"][reported.pk]["Production report"] == "Reported"
     assert response.context["marker_details"][unreported.pk]["Production report"] == "No known report"
     assert response.context["marker_details"][unrated.pk]["Production report"] == "Unassessed"
@@ -74,6 +80,7 @@ def test_bugfix_overview_places_active_patches_and_keeps_unrated_visible(client,
     assert b"bugfix-marker--reported" in response.content
     assert b"bugfix-marker--unassessed" in response.content
     assert b"Ready for Committer" in response.content
+    assert b"Moved to different CF" in response.content
     assert b"Bugfix overview" in response.content
 
     draft_only = client.get("/bugfix-overview/", {"cf": commitfests["draft"].pk})
@@ -82,4 +89,4 @@ def test_bugfix_overview_places_active_patches_and_keeps_unrated_visible(client,
     assert [patch["id"] for patch in draft_only.context["unrated"]] == [unrated.pk]
 
     extra_filter = client.get("/bugfix-overview/", {"status": 999, "tag": 999})
-    assert extra_filter.context["total"] == 3
+    assert extra_filter.context["total"] == 4

@@ -837,7 +837,7 @@ def bugfix_overview(request):
                 required_tag_id=bugfix_id,
                 use_request_filters=False,
             ).patches:
-                if row["status"] == PatchOnCommitFest.STATUS_MOVED:
+                if cf.draft and row["status"] == PatchOnCommitFest.STATUS_MOVED:
                     continue
                 patch_id = row["id"]
                 if patch_id in marker_details:
@@ -917,7 +917,7 @@ def bugfix_overview(request):
     legend = [
         {"name": name, "color": status_colors[status], "count": status_counts[status]}
         for status, name in PatchOnCommitFest._STATUS_CHOICES
-        if status != PatchOnCommitFest.STATUS_MOVED
+        if status_counts[status]
     ]
     return render(
         request,
