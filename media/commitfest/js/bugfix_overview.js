@@ -19,10 +19,10 @@
     const columns = [
         "Patch",
         "ID",
-        "Commitfest",
-        "Status",
-        "Tags",
         "Reported in production",
+        "Status",
+        "Commitfest",
+        "Tags",
         "Likelihood",
         "Severity",
         "Ver",

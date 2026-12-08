@@ -43,7 +43,7 @@
       <span class="bugfix-cell-count" aria-hidden="true">{{cell.count}}</span>
       <div class="bugfix-bubbles">
        {%for group in cell.groups%}
-        <button type="button" class="bugfix-bubble bugfix-status--{{group.color}}" style="--bugfix-bubble-size: {{group.size}}px" data-group-key="{{group.key}}" data-status="{{group.status}}" data-count="{{group.count}}" aria-haspopup="dialog" aria-controls="bugfix-group-dialog" aria-label="{{group.status}}: {{group.count}} patch{{group.count|pluralize}}.  {{cell.severity|capfirst}} severity, {{cell.likelihood|capfirst}} likelihood.">
+        <button type="button" class="bugfix-bubble bugfix-status--{{group.color}}" style="--bugfix-bubble-size: {{group.size}}px" data-group-key="{{group.key}}" data-status="{{group.status}}" data-count="{{group.count}}" aria-haspopup="dialog" aria-controls="bugfix-group-dialog" aria-label="{{group.status}}: {{group.count}} patch{{group.count|pluralize:'es'}}.  {{cell.severity|capfirst}} severity, {{cell.likelihood|capfirst}} likelihood.">
          <span class="bugfix-bubble-count" aria-hidden="true">{{group.count}}</span>
         </button>
        {%endfor%}
@@ -63,7 +63,7 @@
    </div>
    <div class="bugfix-bubbles">
     {%for group in unrated_groups%}
-     <button type="button" class="bugfix-bubble bugfix-status--{{group.color}}" style="--bugfix-bubble-size: {{group.size}}px" data-group-key="{{group.key}}" data-status="{{group.status}}" data-count="{{group.count}}" aria-haspopup="dialog" aria-controls="bugfix-group-dialog" aria-label="{{group.status}}: {{group.count}} unrated patch{{group.count|pluralize}}.">
+     <button type="button" class="bugfix-bubble bugfix-status--{{group.color}}" style="--bugfix-bubble-size: {{group.size}}px" data-group-key="{{group.key}}" data-status="{{group.status}}" data-count="{{group.count}}" aria-haspopup="dialog" aria-controls="bugfix-group-dialog" aria-label="{{group.status}}: {{group.count}} unrated patch{{group.count|pluralize:'es'}}.">
       <span class="bugfix-bubble-count" aria-hidden="true">{{group.count}}</span>
      </button>
     {%endfor%}
