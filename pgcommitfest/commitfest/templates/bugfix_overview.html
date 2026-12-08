@@ -1,0 +1,71 @@
+{%extends "base.html"%}
+{%load commitfest%}
+{%block extrahead%}
+ <link rel="stylesheet" href="/media/commitfest/css/bugfix_overview.css?{% static_file_param %}" />
+{%endblock%}
+{%block contents%}
+ <div class="bugfix-overview-intro">
+  <p>{{total}} Bugfix patches in the active commitfests.  Each circle is a patch; hover or focus to see its list fields, and click to open it.</p>
+  <div class="bugfix-overview-scopes" aria-label="Commitfest scope">
+   <a class="btn btn-sm {%if not selected_cf%}btn-dark{%else%}btn-outline-secondary{%endif%}" href="/bugfix-overview/">All active CFs</a>
+   {%for scope in scopes%}
+    <a class="btn btn-sm {%if selected_cf == scope.cf.pk|stringformat:'s'%}btn-dark{%else%}btn-outline-secondary{%endif%}" href="?cf={{scope.cf.pk}}">{{scope.label}}: {{scope.cf.name}}</a>
+   {%endfor%}
+  </div>
+ </div>
+
+ <div class="bugfix-overview-legend" aria-label="Map legend">
+  <div class="bugfix-overview-symbols">
+   <span><i class="bugfix-legend-dot bugfix-legend-dot--reported" aria-hidden="true"></i> Reported in production</span>
+   <span><i class="bugfix-legend-dot" aria-hidden="true"></i> No known report</span>
+  </div>
+  <div class="bugfix-overview-statuses">
+   <strong>Status:</strong>
+   {%for item in legend%}
+    <span class="bugfix-status-key bugfix-status--{{item.color}}"><i class="bugfix-status-swatch" aria-hidden="true"></i>{{item.name}} <small>({{item.count}})</small></span>
+   {%endfor%}
+  </div>
+ </div>
+
+ <div class="bugfix-map-scroll">
+  <div class="bugfix-map">
+   <div class="bugfix-y-title">Severity</div>
+   <div class="bugfix-y-labels" aria-hidden="true">
+    <span>High</span><span>Medium</span><span>Low</span>
+   </div>
+   <div class="bugfix-matrix" aria-label="Bugfix patches by severity and likelihood">
+    {%for cell in cells%}
+     <div class="bugfix-cell" role="group" aria-label="{{cell.severity|capfirst}} severity, {{cell.likelihood|capfirst}} likelihood: {{cell.patches|length}} patches" data-severity="{{cell.severity}}" data-likelihood="{{cell.likelihood}}">
+      <span class="bugfix-cell-count" aria-hidden="true">{{cell.patches|length}}</span>
+      <div class="bugfix-markers">
+       {%for patch in cell.patches%}
+        <a class="bugfix-marker bugfix-status--{{patch.color}}{%if patch.reported%} bugfix-marker--reported{%elif not patch.assessed%} bugfix-marker--unassessed{%endif%}" href="/patch/{{patch.id}}/" data-patch-id="{{patch.id}}" aria-label="Patch {{patch.id}}: {{patch.name}}" title="Patch {{patch.id}}: {{patch.name}}"></a>
+       {%endfor%}
+      </div>
+     </div>
+    {%endfor%}
+   </div>
+   <div class="bugfix-x-labels" aria-hidden="true">
+    <span>Low</span><span>Medium</span><span>High</span>
+   </div>
+   <div class="bugfix-x-title">Likelihood</div>
+  </div>
+ </div>
+
+ {%if unrated%}
+  <section class="bugfix-unrated" aria-label="Patches without a matrix rating">
+   <h2>Unrated <small>({{unrated|length}})</small></h2>
+   <p>These patches are missing a likelihood or severity rating.</p>
+   <div class="bugfix-markers">
+    {%for patch in unrated%}
+     <a class="bugfix-marker bugfix-status--{{patch.color}}{%if patch.reported%} bugfix-marker--reported{%elif not patch.assessed%} bugfix-marker--unassessed{%endif%}" href="/patch/{{patch.id}}/" data-patch-id="{{patch.id}}" aria-label="Patch {{patch.id}}: {{patch.name}}" title="Patch {{patch.id}}: {{patch.name}}"></a>
+    {%endfor%}
+   </div>
+  </section>
+ {%endif%}
+ <div id="bugfix-tooltip" class="bugfix-tooltip" role="tooltip" hidden></div>
+ {{marker_details|json_script:"bugfix-overview-data"}}
+{%endblock%}
+{%block morescript%}
+ <script src="/media/commitfest/js/bugfix_overview.js?{% static_file_param %}"></script>
+{%endblock%}

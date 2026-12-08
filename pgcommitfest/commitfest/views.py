@@ -11,6 +11,7 @@ from django.http import (
     HttpResponseForbidden,
     HttpResponsePermanentRedirect,
     HttpResponseRedirect,
+    QueryDict,
 )
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -343,31 +344,46 @@ PatchList = collections.namedtuple(
 )
 
 
-def patchlist(request, cf, personalized=False, triage_form=None):
+def patchlist(
+    request,
+    cf,
+    personalized=False,
+    triage_form=None,
+    required_tag_id=None,
+    use_request_filters=True,
+):
     # Build a dynamic filter based on the filtering options entered
     whereclauses = []
     whereparams = {}
+    filters = request.GET if use_request_filters else QueryDict()
 
-    if request.GET.get("status", "-1") != "-1":
+    if required_tag_id is not None:
+        whereclauses.append(
+            "EXISTS (SELECT 1 FROM commitfest_patch_tags tags "
+            "WHERE tags.patch_id=p.id AND tags.tag_id=%(required_tag_id)s)"
+        )
+        whereparams["required_tag_id"] = required_tag_id
+
+    if filters.get("status", "-1") != "-1":
         try:
-            whereparams["status"] = int(request.GET["status"])
+            whereparams["status"] = int(filters["status"])
             whereclauses.append("poc.status=%(status)s")
         except ValueError:
             # int() failed -- so just ignore this filter
             pass
 
-    if request.GET.get("targetversion", "-1") != "-1":
-        if request.GET["targetversion"] == "-2":
+    if filters.get("targetversion", "-1") != "-1":
+        if filters["targetversion"] == "-2":
             whereclauses.append("targetversion_id IS NULL")
         else:
             try:
-                whereparams["verid"] = int(request.GET["targetversion"])
+                whereparams["verid"] = int(filters["targetversion"])
                 whereclauses.append("targetversion_id=%(verid)s")
             except ValueError:
                 # int() failed, ignore
                 pass
 
-    for value in request.GET.getlist("tag"):
+    for value in filters.getlist("tag"):
         try:
             tag_id = int(value)
         except ValueError:
@@ -377,12 +393,12 @@ def patchlist(request, cf, personalized=False, triage_form=None):
             f"EXISTS (SELECT 1 FROM commitfest_patch_tags tags WHERE tags.patch_id=p.id AND tags.tag_id={tag_id})"
         )
 
-    if request.GET.get("author", "-1") != "-1":
-        if request.GET["author"] == "-2":
+    if filters.get("author", "-1") != "-1":
+        if filters["author"] == "-2":
             whereclauses.append(
                 "NOT EXISTS (SELECT 1 FROM commitfest_patch_authors cpa WHERE cpa.patch_id=p.id)"
             )
-        elif request.GET["author"] == "-3":
+        elif filters["author"] == "-3":
             # Checking for "yourself" requires the user to be logged in!
             if not request.user.is_authenticated:
                 return PatchList(
@@ -399,7 +415,7 @@ def patchlist(request, cf, personalized=False, triage_form=None):
             whereparams["self"] = request.user.id
         else:
             try:
-                whereparams["author"] = int(request.GET["author"])
+                whereparams["author"] = int(filters["author"])
                 whereclauses.append(
                     "EXISTS (SELECT 1 FROM commitfest_patch_authors cpa WHERE cpa.patch_id=p.id AND cpa.user_id=%(author)s)"
                 )
@@ -407,12 +423,12 @@ def patchlist(request, cf, personalized=False, triage_form=None):
                 # int() failed -- so just ignore this filter
                 pass
 
-    if request.GET.get("reviewer", "-1") != "-1":
-        if request.GET["reviewer"] == "-2":
+    if filters.get("reviewer", "-1") != "-1":
+        if filters["reviewer"] == "-2":
             whereclauses.append(
                 "NOT EXISTS (SELECT 1 FROM commitfest_patch_reviewers cpr WHERE cpr.patch_id=p.id)"
             )
-        elif request.GET["reviewer"] == "-3":
+        elif filters["reviewer"] == "-3":
             # Checking for "yourself" requires the user to be logged in!
             if not request.user.is_authenticated:
                 return PatchList(
@@ -429,7 +445,7 @@ def patchlist(request, cf, personalized=False, triage_form=None):
             whereparams["self"] = request.user.id
         else:
             try:
-                whereparams["reviewer"] = int(request.GET["reviewer"])
+                whereparams["reviewer"] = int(filters["reviewer"])
                 whereclauses.append(
                     "EXISTS (SELECT 1 FROM commitfest_patch_reviewers cpr WHERE cpr.patch_id=p.id AND cpr.user_id=%(reviewer)s)"
                 )
@@ -437,9 +453,9 @@ def patchlist(request, cf, personalized=False, triage_form=None):
                 # int() failed -- so just ignore this filter
                 pass
 
-    if request.GET.get("text", "") != "":
+    if filters.get("text", "") != "":
         whereclauses.append("p.name ILIKE '%%' || %(txt)s || '%%'")
-        whereparams["txt"] = request.GET["text"]
+        whereparams["txt"] = filters["text"]
 
     triage_cols = triage_join = triage_group = ""
     if triage_form is not None:
@@ -540,7 +556,7 @@ def patchlist(request, cf, personalized=False, triage_form=None):
 
     # Figure out custom ordering
     try:
-        sortkey = int(request.GET.get("sortkey", "0"))
+        sortkey = int(filters.get("sortkey", "0"))
     except ValueError:
         sortkey = 0
 
@@ -632,7 +648,7 @@ def patchlist(request, cf, personalized=False, triage_form=None):
             orderby_str = "created"
         sortkey = 0
 
-    if not has_filter and sortkey == 0 and request.GET:
+    if not has_filter and sortkey == 0 and filters:
         # Redirect to get rid of the ugly url
         return PatchList(
             patches=[],
@@ -765,6 +781,156 @@ def commitfest(request, cfid):
             "header_activity": "Activity log",
             "header_activity_link": "activity/",
             "userprofile": getattr(request.user, "userprofile", UserProfile()),
+        },
+    )
+
+
+@retry_on_serialization_failure
+@transaction.atomic
+def bugfix_overview(request):
+    curs = connection.cursor()
+    curs.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+
+    relevant = CommitFest.relevant_commitfests()
+    scopes = []
+    seen_cfs = set()
+    for key, label in (
+        ("in_progress", "Current CF"),
+        ("open", "Open CF"),
+        ("draft", "Draft CF"),
+    ):
+        cf = relevant.get(key)
+        if cf and cf.pk not in seen_cfs and cf.status in (
+            CommitFest.STATUS_OPEN,
+            CommitFest.STATUS_INPROGRESS,
+        ):
+            scopes.append({"cf": cf, "label": label})
+            seen_cfs.add(cf.pk)
+
+    selected_cf = request.GET.get("cf", "")
+    if selected_cf not in {str(scope["cf"].pk) for scope in scopes}:
+        selected_cf = ""
+    selected_scopes = [
+        scope for scope in scopes if not selected_cf or str(scope["cf"].pk) == selected_cf
+    ]
+
+    levels = ("low", "medium", "high")
+    cells_by_value = {
+        (severity, likelihood): [] for severity in reversed(levels) for likelihood in levels
+    }
+    unrated = []
+    marker_details = {}
+    status_names = dict(PatchOnCommitFest._STATUS_CHOICES)
+    status_colors = dict(PatchOnCommitFest._STATUS_LABELS)
+    status_counts = collections.Counter()
+    tag_names = dict(Tag.objects.values_list("id", "name"))
+    bugfix_id = next((tag_id for tag_id, name in tag_names.items() if name == "Bugfix"), None)
+
+    if bugfix_id is not None:
+        triage_form = BugfixTriageFilterForm({})
+        for scope in selected_scopes:
+            cf = scope["cf"]
+            for row in patchlist(
+                request,
+                cf,
+                triage_form=triage_form,
+                required_tag_id=bugfix_id,
+                use_request_filters=False,
+            ).patches:
+                if row["status"] == PatchOnCommitFest.STATUS_MOVED:
+                    continue
+                patch_id = row["id"]
+                if patch_id in marker_details:
+                    continue
+
+                assessed = bool(row["assessed"])
+                likelihood = row["likelihood"] if assessed else ""
+                severity = row["severity"] if assessed else ""
+                reported = bool(row["has_production_report"]) if assessed else False
+                ci = row["cfbot_results"] or {}
+                if not ci:
+                    ci_status = "Not processed"
+                elif row["needs_rebase_since"]:
+                    ci_status = "Needs rebase"
+                elif ci.get("branch_status") in ("failed", "timeout") or ci.get(
+                    "failed_non_formatting", 0
+                ) > 0:
+                    ci_status = "Failed"
+                elif ci.get("failed", 0) > 0:
+                    ci_status = "Formatting failure"
+                elif ci.get("completed", 0) < ci.get("total", 0):
+                    ci_status = "Running"
+                else:
+                    ci_status = "Passed"
+                if ci and ci.get("all_additions") is not None:
+                    stats = f'+{ci["all_additions"]} −{ci["all_deletions"]}'
+                else:
+                    stats = "—"
+
+                status = row["status"]
+                status_counts[status] += 1
+                marker = {
+                    "id": patch_id,
+                    "name": row["name"],
+                    "color": status_colors[status],
+                    "reported": reported,
+                    "assessed": assessed,
+                }
+                marker_details[patch_id] = {
+                    "Patch": row["name"],
+                    "ID": str(patch_id),
+                    "Commitfest": cf.title,
+                    "Status": status_names[status],
+                    "Tags": ", ".join(
+                        tag_names[tag_id]
+                        for tag_id in (row["tag_ids"] or [])
+                        if tag_id in tag_names
+                    ),
+                    "Production report": (
+                        "Reported" if reported else "No known report" if assessed else "Unassessed"
+                    ),
+                    "Likelihood": likelihood.capitalize() if likelihood else "Unknown",
+                    "Severity": severity.capitalize() if severity else "Unknown",
+                    "Ver": row["targetversion"] or "—",
+                    "CI status": ci_status,
+                    "Stats": stats,
+                    "Author": row["author_names"] or "—",
+                    "Reviewers": row["reviewer_names"] or "—",
+                    "Committer": row["committer"] or "—",
+                    "Num cfs": str(row["num_cfs"]),
+                    "Latest mail": (
+                        row["lastmail"].strftime("%Y-%m-%d %H:%M")
+                        if row["lastmail"]
+                        else "—"
+                    ),
+                }
+                if (severity, likelihood) in cells_by_value:
+                    cells_by_value[(severity, likelihood)].append(marker)
+                else:
+                    unrated.append(marker)
+
+    cells = [
+        {"severity": severity, "likelihood": likelihood, "patches": cells_by_value[(severity, likelihood)]}
+        for severity in reversed(levels)
+        for likelihood in levels
+    ]
+    legend = [
+        {"name": name, "color": status_colors[status], "count": status_counts[status]}
+        for status, name in PatchOnCommitFest._STATUS_CHOICES
+        if status != PatchOnCommitFest.STATUS_MOVED
+    ]
+    return render(
+        request,
+        "bugfix_overview.html",
+        {
+            "title": "Bugfix overview",
+            "scopes": scopes,
+            "selected_cf": selected_cf,
+            "cells": cells,
+            "unrated": unrated,
+            "marker_details": marker_details,
+            "legend": legend,
+            "total": len(marker_details),
         },
     )
 
