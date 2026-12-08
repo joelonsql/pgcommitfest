@@ -5,8 +5,66 @@ from django.forms.widgets import HiddenInput
 from django.http import Http404
 
 from .ajax import _archivesAPI
-from .models import Patch, PatchOnCommitFest, Tag, TargetVersion
+from .models import BugfixTriage, Patch, PatchOnCommitFest, Tag, TargetVersion
 from .widgets import ThreadPickWidget
+
+
+class BugfixTriageForm(forms.ModelForm):
+    class Meta:
+        model = BugfixTriage
+        fields = (
+            "has_production_report",
+            "production_report_details",
+            "likelihood",
+            "likelihood_details",
+            "severity",
+            "severity_details",
+        )
+        labels = {"has_production_report": "Known production report"}
+        help_texts = {
+            "production_report_details": "Link to a report or describe the workload.",
+            "likelihood_details": "Describe what triggers the bug in practice.",
+            "severity_details": "Describe the consequences for the user.",
+        }
+        widgets = {
+            "production_report_details": forms.Textarea(attrs={"rows": 2}),
+            "likelihood_details": forms.Textarea(attrs={"rows": 2}),
+            "severity_details": forms.Textarea(attrs={"rows": 2}),
+        }
+
+    def clean(self):
+        data = super().clean()
+        if not any(
+            data.get(field)
+            for field in (
+                "has_production_report",
+                "production_report_details",
+                "likelihood",
+                "severity",
+            )
+        ):
+            raise ValidationError(
+                "Select a likelihood or severity, or record what you found about production reports."
+            )
+        return data
+
+
+class BugfixTriageFilterForm(forms.Form):
+    assessment = forms.ChoiceField(
+        choices=(("", "All"), ("assessed", "Assessed"), ("unassessed", "Unassessed")),
+        required=False,
+    )
+    production = forms.ChoiceField(
+        choices=(("", "All"), ("yes", "Reported"), ("no", "No known report")),
+        label="Production report",
+        required=False,
+    )
+    likelihood = forms.ChoiceField(
+        choices=[("", "All"), *BugfixTriage.Level.choices], required=False
+    )
+    severity = forms.ChoiceField(
+        choices=[("", "All"), *BugfixTriage.Level.choices], required=False
+    )
 
 
 class CommitFestFilterForm(forms.Form):

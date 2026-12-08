@@ -19,6 +19,28 @@
     <th>Title</th>
     <td>{{patch.name}}</td>
    </tr>
+   {%if is_bugfix%}
+    <tr id="bugfix-triage">
+     <th>Bugfix triage</th>
+     <td>
+      {%with triage=patch.bugfix_triage%}
+       {%if triage%}
+        <dl class="mb-2">
+         <dt>Production report</dt>
+         <dd>{{triage.has_production_report|yesno:"Reported,No known report"}}{%if triage.production_report_details%}<br>{{triage.production_report_details|urlizetrunc:75|linebreaksbr}}{%endif%}</dd>
+         <dt>Likelihood</dt>
+         <dd>{{triage.get_likelihood_display|default:"Unknown"}}{%if triage.likelihood_details%}<br>{{triage.likelihood_details|urlizetrunc:75|linebreaksbr}}{%endif%}</dd>
+         <dt>Severity</dt>
+         <dd>{{triage.get_severity_display|default:"Unknown"}}{%if triage.severity_details%}<br>{{triage.severity_details|urlizetrunc:75|linebreaksbr}}{%endif%}</dd>
+        </dl>
+       {%else%}
+        <span class="text-muted">Unassessed</span>
+       {%endif%}
+       <a class="btn btn-sm btn-secondary" href="triage/">{%if triage%}Edit triage{%else%}Assess bug{%endif%}</a>
+      {%endwith%}
+     </td>
+    </tr>
+   {%endif%}
    <tr>
     <th>CI (CFBot)</th>
     <td>

@@ -669,6 +669,23 @@ class Patch(models.Model, DiffableModel):
         verbose_name_plural = "patches"
 
 
+class BugfixTriage(models.Model):
+    class Level(models.TextChoices):
+        LOW = "low", "Low"
+        MEDIUM = "medium", "Medium"
+        HIGH = "high", "High"
+
+    patch = models.OneToOneField(
+        Patch, on_delete=models.CASCADE, related_name="bugfix_triage", primary_key=True
+    )
+    has_production_report = models.BooleanField(default=False)
+    production_report_details = models.TextField(blank=True)
+    likelihood = models.CharField(max_length=6, choices=Level, blank=True)
+    likelihood_details = models.TextField(blank=True)
+    severity = models.CharField(max_length=6, choices=Level, blank=True)
+    severity_details = models.TextField(blank=True)
+
+
 class PatchOnCommitFest(models.Model):
     # NOTE! This is also matched by the commitfest_patchstatus table,
     # but we hardcoded it in here simply for performance reasons since

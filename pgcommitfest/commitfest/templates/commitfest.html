@@ -9,6 +9,9 @@
  {%endif%}
 
  <button type="button" class="btn btn-secondary active" id="filterButton" onClick="togglePatchFilterButton('filterButton', 'collapseFilters')">Search/filter</button>
+ {%if bugfix_id%}
+  <a class="btn btn-secondary{%if triage_form%} active{%endif%}" href="?tag={{bugfix_id}}">Bugfix triage</a>
+ {%endif%}
  <a class="btn btn-secondary{% if request.GET.reviewer == '-2' %} active{% endif %}" href="?reviewer=-2">No reviewers</a>
  <a class="btn btn-secondary{% if request.GET.author == '-3' %} active{% endif %}" href="?author=-3">My patches</a>
  <a class="btn btn-secondary{% if request.GET.reviewer == '-3' %} active{% endif %}" href="?reviewer=-3">My reviews</a>
@@ -36,6 +39,11 @@
       <th><a href="#" style="color:#333333;" onclick="return sortpatches(4);">ID</a>{%if sortkey == 4%}<div style="float:right;"><i class="bi bi-sort-numeric-down"></i></div>{%elif sortkey == -4%}<div style="float:right;"><i class="bi bi-sort-numeric-up"></i></div>{%endif%}</th>
       <th>Status</th>
       <th>Tags</th>
+      {%if triage_form%}
+       <th>Production report</th>
+       <th>Likelihood</th>
+       <th>Severity</th>
+      {%endif%}
       <th>Ver</th>
       <th><a href="#" style="color:#333333;" onclick="return sortpatches(7);">CI status</a>{%if sortkey == 7%}<div style="float:right;"><i class="bi bi-sort-down-alt"></i></div>{%elif sortkey == -7%}<div style="float:right;"><i class="bi bi-sort-up-alt"></i></div>{%endif%}</th>
       <th><a href="#" style="color:#333333;" onclick="return sortpatches(6);">Stats</a>{%if sortkey == 6%}<div style="float:right;"><i class="bi bi-sort-numeric-down"></i></div>{%elif sortkey == -6%}<div style="float:right;"><i class="bi bi-sort-numeric-up"></i></div>{%endif%}</th>
@@ -63,6 +71,15 @@
      </a>
     {%endfor%}
    </td>
+   {%if triage_form%}
+    {%if p.assessed%}
+     <td>{{p.has_production_report|yesno:"Reported,No known report"}}</td>
+     <td>{{p.likelihood|capfirst|default:"Unknown"}}</td>
+     <td>{{p.severity|capfirst|default:"Unknown"}}</td>
+    {%else%}
+     <td colspan="3" class="text-muted">Unassessed</td>
+    {%endif%}
+   {%endif%}
    <td>{%if p.targetversion%}<span class="badge bg-secondary">{{p.targetversion}}</span>{%endif%}</td>
    <td class="cfbot-summary">
     {%with p.cfbot_results as cfb%}
@@ -112,6 +129,8 @@
     </tbody>
     </table>
    {%endif%}
+ {%empty%}
+  {%if triage_form%}<p>No Bugfix entries match these filters.</p>{%endif%}
  {%endfor%}
 
  <div>

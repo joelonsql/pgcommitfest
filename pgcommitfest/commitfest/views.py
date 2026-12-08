@@ -31,12 +31,15 @@ from pgcommitfest.userprofile.util import UserWrapper
 from .ajax import _archivesAPI, doAttachThread, refresh_single_thread
 from .feeds import ActivityFeed, calendar
 from .forms import (
+    BugfixTriageFilterForm,
+    BugfixTriageForm,
     BulkEmailForm,
     CommitFestFilterForm,
     NewPatchForm,
     PatchForm,
 )
 from .models import (
+    BugfixTriage,
     CfbotBranch,
     CfbotTask,
     CommitFest,
@@ -340,7 +343,7 @@ PatchList = collections.namedtuple(
 )
 
 
-def patchlist(request, cf, personalized=False):
+def patchlist(request, cf, personalized=False, triage_form=None):
     # Build a dynamic filter based on the filtering options entered
     whereclauses = []
     whereparams = {}
@@ -364,20 +367,15 @@ def patchlist(request, cf, personalized=False):
                 # int() failed, ignore
                 pass
 
-    if request.GET.getlist("tag") != []:
+    for value in request.GET.getlist("tag"):
         try:
-            tag_ids = [int(t) for t in request.GET.getlist("tag")]
-            for tag_id in tag_ids:
-                # Instead of using parameters, we just inline the tag_id. This
-                # is easier because we have can have multiple tags, and since
-                # tag_id is always an int it's safe with respect to SQL
-                # injection.
-                whereclauses.append(
-                    f"EXISTS (SELECT 1 FROM commitfest_patch_tags tags WHERE tags.patch_id=p.id AND tags.tag_id={tag_id})"
-                )
+            tag_id = int(value)
         except ValueError:
-            # int() failed -- so just ignore this filter
-            pass
+            continue
+        # Only the parsed integer is interpolated into this expression.
+        whereclauses.append(
+            f"EXISTS (SELECT 1 FROM commitfest_patch_tags tags WHERE tags.patch_id=p.id AND tags.tag_id={tag_id})"
+        )
 
     if request.GET.get("author", "-1") != "-1":
         if request.GET["author"] == "-2":
@@ -442,6 +440,27 @@ def patchlist(request, cf, personalized=False):
     if request.GET.get("text", "") != "":
         whereclauses.append("p.name ILIKE '%%' || %(txt)s || '%%'")
         whereparams["txt"] = request.GET["text"]
+
+    triage_cols = triage_join = triage_group = ""
+    if triage_form is not None:
+        triage_cols = "triage.patch_id AS assessed, triage.has_production_report, triage.likelihood, triage.severity,"
+        triage_join = (
+            "LEFT JOIN commitfest_bugfixtriage triage ON triage.patch_id = p.id"
+        )
+        triage_group = "triage.patch_id,"
+        if triage_form.is_valid():
+            filters = triage_form.cleaned_data
+            if filters["assessment"] == "assessed":
+                whereclauses.append("triage.patch_id IS NOT NULL")
+            elif filters["assessment"] == "unassessed":
+                whereclauses.append("triage.patch_id IS NULL")
+            if filters["production"]:
+                whereclauses.append("triage.has_production_report = %(reported)s")
+                whereparams["reported"] = filters["production"] == "yes"
+            for field in ("severity", "likelihood"):
+                if filters[field]:
+                    whereclauses.append(f"triage.{field} = %({field})s")
+                    whereparams[field] = filters[field]
 
     has_filter = len(whereclauses) > 0
 
@@ -587,6 +606,14 @@ def patchlist(request, cf, personalized=False):
                 cf.startdate,
                 lastmail DESC"""
             whereparams["cf_closed_status"] = CommitFest.STATUS_CLOSED
+        elif triage_form is not None:
+            # Put assessed patches first, then prioritize impact before frequency.
+            orderby_str = """
+                (triage.patch_id IS NULL),
+                array_position(ARRAY['high', 'medium', 'low'], triage.severity::text),
+                array_position(ARRAY['high', 'medium', 'low'], triage.likelihood::text),
+                p.id
+            """
         else:
             orderby_str = "created"
         sortkey = 0
@@ -614,7 +641,7 @@ def patchlist(request, cf, personalized=False):
     curs = connection.cursor()
     curs.execute(
         f"""SELECT p.id, p.name, poc.status, v.version AS targetversion, p.created, p.modified, p.lastmail, committer.first_name || ' ' || committer.last_name || ' (' || committer.username || ')' AS committer,
-        {columns_str}
+        {columns_str} {triage_cols}
 (poc.status=ANY(%(openstatuses)s)) AS is_open,
 (SELECT string_agg(first_name || ' ' || last_name || ' (' || username || ')', ', ') FROM auth_user INNER JOIN commitfest_patch_authors cpa ON cpa.user_id=auth_user.id WHERE cpa.patch_id=p.id) AS author_names,
 (SELECT string_agg(first_name || ' ' || last_name || ' (' || username || ')', ', ') FROM auth_user INNER JOIN commitfest_patch_reviewers cpr ON cpr.user_id=auth_user.id WHERE cpr.patch_id=p.id) AS reviewer_names,
@@ -648,11 +675,12 @@ branch.failing_since,
 FROM commitfest_patch p
 INNER JOIN commitfest_patchoncommitfest poc ON poc.patch_id=p.id
 {joins_str}
+{triage_join}
 LEFT JOIN auth_user committer ON committer.id=p.committer_id
 LEFT JOIN commitfest_targetversion v ON p.targetversion_id=v.id
 LEFT JOIN commitfest_cfbotbranch branch ON branch.patch_id=p.id
 WHERE {where_str}
-GROUP BY p.id, poc.id, {groupby_str} committer.id, v.version, branch.patch_id
+GROUP BY p.id, poc.id, {groupby_str} {triage_group} committer.id, v.version, branch.patch_id
 ORDER BY is_open DESC, {orderby_str}""",
         params,
     )
@@ -678,7 +706,12 @@ def commitfest(request, cfid):
     # Find ourselves
     cf = get_object_or_404(CommitFest, pk=cfid)
 
-    patch_list = patchlist(request, cf)
+    tags = {t.id: t for t in Tag.objects.all()}
+    bugfix_id = next((t.id for t in tags.values() if t.name == "Bugfix"), None)
+    triage_form = None
+    if bugfix_id and str(bugfix_id) in request.GET.getlist("tag"):
+        triage_form = BugfixTriageFilterForm(request.GET)
+    patch_list = patchlist(request, cf, triage_form=triage_form)
     if patch_list.redirect:
         return patch_list.redirect
 
@@ -706,9 +739,11 @@ def commitfest(request, cfid):
             "cf": cf,
             "form": form,
             "patches": patch_list.patches,
+            "bugfix_id": bugfix_id,
+            "triage_form": triage_form,
             "statussummary": statussummary,
             "tags_data": get_tags_data(),
-            "all_tags": {t.id: t for t in Tag.objects.all()},
+            "all_tags": tags,
             "has_filter": patch_list.has_filter,
             "title": f"{cf.title} ({cf.periodstring})",
             "sortkey": patch_list.sortkey,
@@ -969,6 +1004,7 @@ def patch(request, patchid):
             "cf": cf,
             "patch": patch,
             "patch_commitfests": patch_commitfests,
+            "is_bugfix": patch.tags.filter(name="Bugfix").exists(),
             "cfbot_branch": cfbot_branch,
             "cfbot_tasks": cfbot_tasks,
             "is_committer": is_committer,
@@ -988,6 +1024,34 @@ def patch(request, patchid):
             "userprofile": getattr(request.user, "userprofile", UserProfile()),
             "cfs": CommitFest.relevant_commitfests(),
         },
+    )
+
+
+@login_required
+@transaction.atomic
+def bugfix_triage(request, patchid):
+    patches = Patch.objects.filter(tags__name="Bugfix")
+    if request.method == "POST":
+        patches = patches.select_for_update(of=("self",))
+    patch = get_object_or_404(patches, pk=patchid)
+    triage = getattr(patch, "bugfix_triage", None)
+    form = BugfixTriageForm(
+        request.POST if request.method == "POST" else None,
+        instance=triage or BugfixTriage(patch=patch),
+    )
+    if request.method == "POST" and form.is_valid():
+        if triage is None or form.has_changed():
+            form.save()
+            patch.set_modified()
+            patch.save(update_fields=["modified"])
+            PatchHistory.objects.create(
+                patch=patch, by=request.user, what="Updated bugfix triage"
+            )
+        return HttpResponseRedirect(f"/patch/{patch.pk}/#bugfix-triage")
+    return render(
+        request,
+        "bugfix_triage_form.html",
+        {"form": form, "patch": patch, "title": f"Bugfix triage: {patch.name}"},
     )
 
 

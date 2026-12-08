@@ -1,0 +1,25 @@
+{%extends "base.html"%}
+{%load commitfest%}
+{%block contents%}
+ <form method="post" class="col-lg-8">
+  {%csrf_token%}
+  {{form.non_field_errors}}
+  {%for field in form%}
+   <div class="mb-3">
+    {%if field.name == "has_production_report"%}
+     <div class="form-check">
+      {{field|field_class:"form-check-input"}}
+      {{field|label_class:"form-check-label"}}
+     </div>
+    {%else%}
+     {{field|label_class:"form-label"}}
+     {{field|field_class:"form-control"}}
+    {%endif%}
+    {%if field.help_text%}<small class="form-text">{{field.help_text}}</small>{%endif%}
+    {{field.errors}}
+   </div>
+  {%endfor%}
+  <button type="submit" class="btn btn-primary">Save triage</button>
+  <a class="btn btn-secondary" href="/patch/{{patch.pk}}/#bugfix-triage">Cancel</a>
+ </form>
+{%endblock%}

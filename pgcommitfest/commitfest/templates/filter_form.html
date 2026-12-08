@@ -1,6 +1,17 @@
 {%load commitfest %}
 <div id="collapseFilters" class="collapse show">
  <form id="filterform" method="GET" action="." style="margin-bottom: 0px">
+  {%if triage_form%}
+   <fieldset class="d-flex flex-wrap gap-3 align-items-end my-2">
+    <legend class="fs-6 fw-semibold mb-0">Bugfix triage</legend>
+    {%for field in triage_form%}
+     <div>
+      {{field|label_class:"form-label"}}
+      {{field|field_class:"form-select form-select-sm"}}
+     </div>
+    {%endfor%}
+   </fieldset>
+  {%endif%}
   <table class="table" style="margin-bottom: 0px">
    <thead>
     <tr>

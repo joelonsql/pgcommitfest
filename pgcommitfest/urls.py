@@ -31,6 +31,7 @@ urlpatterns = [
     re_path(r"^(?P<cfid>\d+)/activity(?P<rss>\.rss)?/$", views.activity),
     re_path(r"^(\d+)/(\d+)/$", views.patch_legacy_redirect),
     re_path(r"^patch/(\d+)/$", views.patch),
+    re_path(r"^patch/(\d+)/triage/$", views.bugfix_triage),
     re_path(r"^patch/(\d+)/edit/$", views.patchform),
     re_path(r"^(\d+)/new/$", views.newpatch),
     re_path(r"^patch/(\d+)/status/(review|author|committer)/$", views.status),
