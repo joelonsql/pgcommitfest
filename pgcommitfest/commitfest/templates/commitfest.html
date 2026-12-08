@@ -40,9 +40,9 @@
       <th>Status</th>
       <th>Tags</th>
       {%if triage_form%}
-       <th>Production report</th>
-       <th>Likelihood</th>
-       <th>Severity</th>
+       <th><a href="#" style="color:#333333;" onclick="return sortpatches(10);">Production report</a>{%if sortkey == 10%}<div style="float:right;"><i class="bi bi-sort-down-alt"></i></div>{%elif sortkey == -10%}<div style="float:right;"><i class="bi bi-sort-up-alt"></i></div>{%endif%}</th>
+       <th><a href="#" style="color:#333333;" onclick="return sortpatches(11);">Likelihood</a>{%if sortkey == 11%}<div style="float:right;"><i class="bi bi-sort-down-alt"></i></div>{%elif sortkey == -11%}<div style="float:right;"><i class="bi bi-sort-up-alt"></i></div>{%endif%}</th>
+       <th><a href="#" style="color:#333333;" onclick="return sortpatches(12);">Severity</a>{%if sortkey == 12%}<div style="float:right;"><i class="bi bi-sort-down-alt"></i></div>{%elif sortkey == -12%}<div style="float:right;"><i class="bi bi-sort-up-alt"></i></div>{%endif%}</th>
       {%endif%}
       <th>Ver</th>
       <th><a href="#" style="color:#333333;" onclick="return sortpatches(7);">CI status</a>{%if sortkey == 7%}<div style="float:right;"><i class="bi bi-sort-down-alt"></i></div>{%elif sortkey == -7%}<div style="float:right;"><i class="bi bi-sort-up-alt"></i></div>{%endif%}</th>

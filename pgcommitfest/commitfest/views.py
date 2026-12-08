@@ -586,6 +586,20 @@ def patchlist(request, cf, personalized=False, triage_form=None):
             "committer.last_name DESC, committer.first_name DESC, "
             "committer.username DESC, p.id DESC"
         )
+    elif sortkey in (10, -10) and triage_form is not None:
+        direction = "DESC" if sortkey == 10 else "ASC"
+        orderby_str = (
+            "(triage.patch_id IS NULL), "
+            f"triage.has_production_report {direction} NULLS LAST, p.id"
+        )
+    elif sortkey in (11, -11, 12, -12) and triage_form is not None:
+        field = "likelihood" if abs(sortkey) == 11 else "severity"
+        direction = "ASC" if sortkey > 0 else "DESC"
+        orderby_str = (
+            "(triage.patch_id IS NULL), "
+            f"array_position(ARRAY['high', 'medium', 'low'], triage.{field}::text) "
+            f"{direction} NULLS LAST, p.id"
+        )
     else:
         if personalized:
             # First we sort by group_name, to have the grouping work.
