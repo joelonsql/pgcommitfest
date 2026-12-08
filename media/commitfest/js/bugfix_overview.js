@@ -14,6 +14,7 @@
     const closeButton = document.getElementById("bugfix-dialog-close");
     const visibleTotal = document.getElementById("bugfix-visible-total");
     const unratedCount = document.getElementById("bugfix-unrated-count");
+    const productionOnly = document.getElementById("bugfix-production-only");
     const filterButtons = [...document.querySelectorAll(".bugfix-status-filter")];
     const bubbles = [...document.querySelectorAll(".bugfix-bubble")];
     const columns = [
@@ -45,6 +46,14 @@
     let sortColumn = "Reported in production";
     let sortDirection = -1;
 
+    function visibleGroup(group) {
+        if (!productionOnly.checked) return group;
+        const patches = group.patches.filter(
+            (patch) => patch["Reported in production"] === "YES",
+        );
+        return { ...group, patches, count: patches.length };
+    }
+
     function hideTooltip() {
         tooltip.hidden = true;
         if (tooltipBubble) tooltipBubble.removeAttribute("aria-describedby");
@@ -70,8 +79,9 @@
 
     function showTooltip(bubble) {
         if (dialog.open) return;
-        const group = groups[bubble.dataset.groupKey];
-        if (!group) return;
+        const source = groups[bubble.dataset.groupKey];
+        if (!source) return;
+        const group = visibleGroup(source);
         hideTooltip();
         tooltipBubble = bubble;
         const heading = document.createElement("strong");
@@ -156,8 +166,9 @@
     }
 
     function openGroup(bubble) {
-        const group = groups[bubble.dataset.groupKey];
-        if (!group) return;
+        const source = groups[bubble.dataset.groupKey];
+        if (!source) return;
+        const group = visibleGroup(source);
         hideTooltip();
         activeBubble = bubble;
         activeGroup = group;
@@ -171,13 +182,32 @@
         search.focus();
     }
 
-    function filterStatus(status) {
+    function applyFilters(status) {
         hideTooltip();
+        let allCount = 0;
+        const statusCounts = new Map();
+        for (const bubble of bubbles) {
+            const group = visibleGroup(groups[bubble.dataset.groupKey]);
+            const count = group.count;
+            allCount += count;
+            statusCounts.set(bubble.dataset.status,
+                (statusCounts.get(bubble.dataset.status) || 0) + count);
+            bubble.dataset.count = count;
+            bubble.querySelector(".bugfix-bubble-count").textContent = count;
+            bubble.style.setProperty("--bugfix-bubble-size",
+                `${Math.max(28, Math.round(18 * Math.sqrt(count)))}px`);
+            const place = group.severity === "Unrated"
+                ? `unrated ${count === 1 ? "patch" : "patches"}.`
+                : `${count === 1 ? "patch" : "patches"}.  ${group.severity} severity, ${group.likelihood} likelihood.`;
+            bubble.setAttribute("aria-label", `${group.status}: ${count} ${place}`);
+            bubble.hidden = count === 0 ||
+                (status !== "all" && bubble.dataset.status !== status);
+        }
         for (const button of filterButtons) {
             button.setAttribute("aria-pressed", String(button.dataset.status === status));
-        }
-        for (const bubble of bubbles) {
-            bubble.hidden = status !== "all" && bubble.dataset.status !== status;
+            const count = button.dataset.status === "all"
+                ? allCount : (statusCounts.get(button.dataset.status) || 0);
+            button.querySelector("small").textContent = `(${count})`;
         }
 
         let total = 0;
@@ -242,9 +272,13 @@
             const status = selected === button && button.dataset.status !== "all"
                 ? "all"
                 : button.dataset.status;
-            filterStatus(status);
+            applyFilters(status);
         });
     }
+    productionOnly.addEventListener("change", () => {
+        const selected = document.querySelector('.bugfix-status-filter[aria-pressed="true"]');
+        applyFilters(selected.dataset.status);
+    });
     search.addEventListener("input", renderRows);
     closeButton.addEventListener("click", () => dialog.close());
     dialog.addEventListener("click", (event) => {
