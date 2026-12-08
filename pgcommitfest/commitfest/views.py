@@ -22,6 +22,7 @@ import collections
 import functools
 import hmac
 import json
+import math
 import urllib
 from datetime import datetime, timedelta
 
@@ -869,13 +870,7 @@ def bugfix_overview(request):
 
                 status = row["status"]
                 status_counts[status] += 1
-                marker = {
-                    "id": patch_id,
-                    "name": row["name"],
-                    "color": status_colors[status],
-                    "reported": reported,
-                    "assessed": assessed,
-                }
+                marker = {"id": patch_id, "status_id": status}
                 marker_details[patch_id] = {
                     "Patch": row["name"],
                     "ID": str(patch_id),
@@ -886,9 +881,7 @@ def bugfix_overview(request):
                         for tag_id in (row["tag_ids"] or [])
                         if tag_id in tag_names
                     ),
-                    "Production report": (
-                        "Reported" if reported else "No known report" if assessed else "Unassessed"
-                    ),
+                    "Reported in production": "YES" if reported else "NO",
                     "Likelihood": likelihood.capitalize() if likelihood else "Unknown",
                     "Severity": severity.capitalize() if severity else "Unknown",
                     "Ver": row["targetversion"] or "—",
@@ -909,11 +902,61 @@ def bugfix_overview(request):
                 else:
                     unrated.append(marker)
 
+    group_details = {}
+
+    def groups_for(markers, severity, likelihood):
+        by_status = collections.defaultdict(list)
+        for marker in markers:
+            by_status[marker["status_id"]].append(marker)
+
+        groups = []
+        for status, name in PatchOnCommitFest._STATUS_CHOICES:
+            members = by_status.get(status)
+            if not members:
+                continue
+            count = len(members)
+            key = f"{severity}|{likelihood}|{status}" if severity else f"unrated|{status}"
+            title = (
+                f"{severity.capitalize()} severity · {likelihood.capitalize()} likelihood · {name}"
+                if severity
+                else f"Unrated · {name}"
+            )
+            group = {
+                "key": key,
+                "status": name,
+                "color": status_colors[status],
+                "count": count,
+                "size": max(28, round(18 * math.sqrt(count))),
+            }
+            groups.append(group)
+            group_details[key] = {
+                "title": title,
+                "severity": severity.capitalize() if severity else "Unrated",
+                "likelihood": likelihood.capitalize() if likelihood else "Unrated",
+                "status": name,
+                "count": count,
+                "patches": [
+                    {
+                        "id": marker["id"],
+                        "url": f'/patch/{marker["id"]}/',
+                        **marker_details[marker["id"]],
+                    }
+                    for marker in members
+                ],
+            }
+        return groups
+
     cells = [
-        {"severity": severity, "likelihood": likelihood, "patches": cells_by_value[(severity, likelihood)]}
+        {
+            "severity": severity,
+            "likelihood": likelihood,
+            "count": len(cells_by_value[(severity, likelihood)]),
+            "groups": groups_for(cells_by_value[(severity, likelihood)], severity, likelihood),
+        }
         for severity in reversed(levels)
         for likelihood in levels
     ]
+    unrated_groups = groups_for(unrated, "", "")
     legend = [
         {"name": name, "color": status_colors[status], "count": status_counts[status]}
         for status, name in PatchOnCommitFest._STATUS_CHOICES
@@ -927,8 +970,9 @@ def bugfix_overview(request):
             "scopes": scopes,
             "selected_cf": selected_cf,
             "cells": cells,
-            "unrated": unrated,
-            "marker_details": marker_details,
+            "unrated_count": len(unrated),
+            "unrated_groups": unrated_groups,
+            "group_details": group_details,
             "legend": legend,
             "total": len(marker_details),
         },

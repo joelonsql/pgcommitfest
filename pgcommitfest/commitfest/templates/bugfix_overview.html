@@ -5,7 +5,7 @@
 {%endblock%}
 {%block contents%}
  <div class="bugfix-overview-intro">
-  <p>{{total}} Bugfix patches in the active commitfests.  Each circle is a patch; hover or focus to see its list fields, and click to open it.</p>
+  <p><strong id="bugfix-visible-total" aria-live="polite">{{total}}</strong> Bugfix patches shown in the active commitfests.  Each bubble groups patches with the same status, severity, and likelihood.  Select a bubble to browse its patches.</p>
   <div class="bugfix-overview-scopes" aria-label="Commitfest scope">
    <a class="btn btn-sm {%if not selected_cf%}btn-dark{%else%}btn-outline-secondary{%endif%}" href="/bugfix-overview/">All active CFs</a>
    {%for scope in scopes%}
@@ -16,55 +16,86 @@
 
  <div class="bugfix-overview-legend" aria-label="Map legend">
   <div class="bugfix-overview-symbols">
-   <span><i class="bugfix-legend-dot bugfix-legend-dot--reported" aria-hidden="true"></i> Reported in production</span>
-   <span><i class="bugfix-legend-dot" aria-hidden="true"></i> No known report</span>
+   <span><i class="bugfix-legend-bubble" aria-hidden="true">12</i> Bubble area shows patch count</span>
   </div>
-  <div class="bugfix-overview-statuses">
+  <div class="bugfix-overview-statuses" role="group" aria-label="Filter by status">
    <strong>Status:</strong>
+   <button type="button" class="bugfix-status-filter" data-status="all" aria-pressed="true">All statuses <small>({{total}})</small></button>
    {%for item in legend%}
-    <span class="bugfix-status-key bugfix-status--{{item.color}}"><i class="bugfix-status-swatch" aria-hidden="true"></i>{{item.name}} <small>({{item.count}})</small></span>
+    <button type="button" class="bugfix-status-filter bugfix-status-key bugfix-status--{{item.color}}" data-status="{{item.name}}" aria-pressed="false"><i class="bugfix-status-swatch" aria-hidden="true"></i>{{item.name}} <small>({{item.count}})</small></button>
    {%endfor%}
   </div>
  </div>
 
  <div class="bugfix-map-scroll">
   <div class="bugfix-map">
+   <div class="bugfix-x-title">Likelihood →</div>
+   <div class="bugfix-x-labels" aria-hidden="true">
+    <span>Low</span><span>Medium</span><span>High</span>
+   </div>
    <div class="bugfix-y-title">Severity</div>
    <div class="bugfix-y-labels" aria-hidden="true">
     <span>High</span><span>Medium</span><span>Low</span>
    </div>
    <div class="bugfix-matrix" aria-label="Bugfix patches by severity and likelihood">
     {%for cell in cells%}
-     <div class="bugfix-cell" role="group" aria-label="{{cell.severity|capfirst}} severity, {{cell.likelihood|capfirst}} likelihood: {{cell.patches|length}} patches" data-severity="{{cell.severity}}" data-likelihood="{{cell.likelihood}}">
-      <span class="bugfix-cell-count" aria-hidden="true">{{cell.patches|length}}</span>
-      <div class="bugfix-markers">
-       {%for patch in cell.patches%}
-        <a class="bugfix-marker bugfix-status--{{patch.color}}{%if patch.reported%} bugfix-marker--reported{%elif not patch.assessed%} bugfix-marker--unassessed{%endif%}" href="/patch/{{patch.id}}/" data-patch-id="{{patch.id}}" aria-label="Patch {{patch.id}}: {{patch.name}}" title="Patch {{patch.id}}: {{patch.name}}"></a>
+     <div class="bugfix-cell" role="group" aria-label="{{cell.severity|capfirst}} severity, {{cell.likelihood|capfirst}} likelihood: {{cell.count}} patches" data-severity="{{cell.severity}}" data-likelihood="{{cell.likelihood}}">
+      <span class="bugfix-cell-count" aria-hidden="true">{{cell.count}}</span>
+      <div class="bugfix-bubbles">
+       {%for group in cell.groups%}
+        <button type="button" class="bugfix-bubble bugfix-status--{{group.color}}" style="--bugfix-bubble-size: {{group.size}}px" data-group-key="{{group.key}}" data-status="{{group.status}}" data-count="{{group.count}}" aria-haspopup="dialog" aria-controls="bugfix-group-dialog" aria-label="{{group.status}}: {{group.count}} patch{{group.count|pluralize}}.  {{cell.severity|capfirst}} severity, {{cell.likelihood|capfirst}} likelihood.">
+         <span class="bugfix-bubble-count" aria-hidden="true">{{group.count}}</span>
+        </button>
        {%endfor%}
+       <span class="bugfix-empty-cell" {%if cell.groups%}hidden{%endif%}>No patches</span>
       </div>
      </div>
     {%endfor%}
    </div>
-   <div class="bugfix-x-labels" aria-hidden="true">
-    <span>Low</span><span>Medium</span><span>High</span>
-   </div>
-   <div class="bugfix-x-title">Likelihood</div>
   </div>
  </div>
 
- {%if unrated%}
+ {%if unrated_count%}
   <section class="bugfix-unrated" aria-label="Patches without a matrix rating">
-   <h2>Unrated <small>({{unrated|length}})</small></h2>
-   <p>These patches are missing a likelihood or severity rating.</p>
-   <div class="bugfix-markers">
-    {%for patch in unrated%}
-     <a class="bugfix-marker bugfix-status--{{patch.color}}{%if patch.reported%} bugfix-marker--reported{%elif not patch.assessed%} bugfix-marker--unassessed{%endif%}" href="/patch/{{patch.id}}/" data-patch-id="{{patch.id}}" aria-label="Patch {{patch.id}}: {{patch.name}}" title="Patch {{patch.id}}: {{patch.name}}"></a>
+   <div>
+    <h2>Unrated <small>(<span id="bugfix-unrated-count">{{unrated_count}}</span>)</small></h2>
+    <p>These patches are missing a likelihood or severity rating.</p>
+   </div>
+   <div class="bugfix-bubbles">
+    {%for group in unrated_groups%}
+     <button type="button" class="bugfix-bubble bugfix-status--{{group.color}}" style="--bugfix-bubble-size: {{group.size}}px" data-group-key="{{group.key}}" data-status="{{group.status}}" data-count="{{group.count}}" aria-haspopup="dialog" aria-controls="bugfix-group-dialog" aria-label="{{group.status}}: {{group.count}} unrated patch{{group.count|pluralize}}.">
+      <span class="bugfix-bubble-count" aria-hidden="true">{{group.count}}</span>
+     </button>
     {%endfor%}
+    <span class="bugfix-empty-cell" hidden>No unrated patches for this status</span>
    </div>
   </section>
  {%endif%}
- <div id="bugfix-tooltip" class="bugfix-tooltip" role="tooltip" hidden></div>
- {{marker_details|json_script:"bugfix-overview-data"}}
+
+ <div id="bugfix-bubble-tooltip" class="bugfix-bubble-tooltip" role="tooltip" hidden></div>
+ <dialog id="bugfix-group-dialog" class="bugfix-group-dialog" aria-labelledby="bugfix-group-title">
+  <div class="bugfix-dialog-layout">
+   <div class="bugfix-dialog-heading">
+    <div>
+     <h2 id="bugfix-group-title"></h2>
+     <p id="bugfix-group-meta"></p>
+    </div>
+    <button id="bugfix-dialog-close" type="button" class="btn-close" aria-label="Close patch table"></button>
+   </div>
+   <div class="bugfix-dialog-tools">
+    <label for="bugfix-dialog-search">Find a patch</label>
+    <input id="bugfix-dialog-search" type="search" class="form-control" placeholder="Name, ID, author, or any table field" autocomplete="off" />
+    <span id="bugfix-dialog-result-count" aria-live="polite"></span>
+   </div>
+   <div class="bugfix-table-scroll">
+    <table class="bugfix-group-table">
+     <thead id="bugfix-dialog-head"></thead>
+     <tbody id="bugfix-dialog-body"></tbody>
+    </table>
+   </div>
+  </div>
+ </dialog>
+ {{group_details|json_script:"bugfix-overview-data"}}
 {%endblock%}
 {%block morescript%}
  <script src="/media/commitfest/js/bugfix_overview.js?{% static_file_param %}"></script>
