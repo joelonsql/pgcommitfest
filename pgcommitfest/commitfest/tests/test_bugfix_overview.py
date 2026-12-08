@@ -20,7 +20,11 @@ def test_bugfix_overview_places_active_patches_and_keeps_unrated_visible(client,
         patch = Patch.objects.create(name=name)
         patch.tags.add(tag)
         PatchOnCommitFest.objects.create(
-            patch=patch, commitfest=cf, enterdate=datetime.now(), status=status
+            patch=patch,
+            commitfest=cf,
+            enterdate=datetime.now(),
+            leavedate=datetime.now() if status == PatchOnCommitFest.STATUS_MOVED else None,
+            status=status,
         )
         return patch
 

@@ -465,18 +465,18 @@ def patchlist(
         )
         triage_group = "triage.patch_id,"
         if triage_form.is_valid():
-            filters = triage_form.cleaned_data
-            if filters["assessment"] == "assessed":
+            triage_filters = triage_form.cleaned_data
+            if triage_filters["assessment"] == "assessed":
                 whereclauses.append("triage.patch_id IS NOT NULL")
-            elif filters["assessment"] == "unassessed":
+            elif triage_filters["assessment"] == "unassessed":
                 whereclauses.append("triage.patch_id IS NULL")
-            if filters["production"]:
+            if triage_filters["production"]:
                 whereclauses.append("triage.has_production_report = %(reported)s")
-                whereparams["reported"] = filters["production"] == "yes"
+                whereparams["reported"] = triage_filters["production"] == "yes"
             for field in ("severity", "likelihood"):
-                if filters[field]:
+                if triage_filters[field]:
                     whereclauses.append(f"triage.{field} = %({field})s")
-                    whereparams[field] = filters[field]
+                    whereparams[field] = triage_filters[field]
 
     has_filter = len(whereclauses) > 0
 
